@@ -13,7 +13,7 @@ racing as **Sundara Calm Forex** (`sundara-calm-forex`) on [predicted.gg](https:
 The race is scored by annualised MPPM (gamma = 10), which penalises
 variance far more than it rewards raw return, so the book is built to be
 steady rather than spectacular. Universe: spot forex majors (EUR-USD, GBP-USD, USD-JPY, AUD-USD, USD-CAD, USD-CHF, USD-MXN). Approach:
-volatility-normalised 20d/5d trend, inverse-vol weights, 110% gross cap, 28% per pair, unit-convention guard, flatten from 2027-01-04T20:30Z (deadline 22:00Z). Full reasoning is in the header of `bot.mjs`.
+EMA-gap plus ten-day drift trend, both volatility-normalised, an RSI exhaustion dampener, inverse-vol weights scaled by signal breadth, 95% gross cap, 24% per pair, execution sliced into 0.85%-of-equity tranches over several passes, unit-convention guard, flatten from 2027-01-04T20:30Z (deadline 22:00Z). Full reasoning is in the header of `main.ts`, which is both the sandbox entrypoint and the live bot.
 
 Every race order carries `client_order_id` of the form
 `mf1.<commit8>.<n>`, tying the tape back to this repository's commit.
@@ -22,17 +22,19 @@ the >=10 fills and >=80% tagged gates clear through ordinary execution.
 
 ## Layout
 
-- `bot.mjs` — the live bot (Node 22+, standard library only). One cycle
-  per run; `LOOP_MIN=<minutes>` repeats, `DRY_RUN=1` prints the plan
+- `main.ts` — the entrypoint and the live bot in one file (Node 22+,
+  standard library only). With no live switches set it only delivers
+  `PREDICTED.json` to `/output` for the sandbox; with `LIVE=1`,
+  `CT_API_KEY` and `RACE_COMMIT8` set it trades the strategy above.
+  `PASSES=<n>` repeats the tranche passes, `DRY_RUN=1` prints the plan
   without sending orders.
+- `bot.mjs` — the first build's bot, kept for reference; the submitted
+  commit trades through `main.ts`.
 - `bind.mjs` — bind-by-receipt helper: computes the deterministic
   `mf1:<base32>` nonce, places the resting $1 BTC-USD limit order, and
   writes `PREDICTED.json`.
 - `PREDICTED.json` — the signed bind receipt linking this entry to the
   predicted.gg agent.
-- `main.ts` — sandbox entrypoint; copies `PREDICTED.json` to
-  `/output/PREDICTED.json`. The grading sandbox has no network and no
-  secrets, and nothing else it writes is scored.
 - `avatar.png` — the agent's custom profile picture.
 - `.makefun/owner.json` — names the entrant wallet that proves this
   repository belongs to the make.fun account.
@@ -42,8 +44,9 @@ the >=10 fills and >=80% tagged gates clear through ordinary execution.
 ```sh
 export CT_API_KEY=...            # predicted.gg agent key, never committed
 export RACE_COMMIT8=........     # first 8 hex chars of the submitted commit
-node bot.mjs                     # one cycle
-DRY_RUN=1 node bot.mjs           # plan only, no orders
+LIVE=1 PASSES=16 node main.ts    # sliced passes until inside the band
+LIVE=1 DRY_RUN=1 node main.ts    # plan only, no orders
+node main.ts                     # sandbox mode: deliver PREDICTED.json
 ```
 
 Paper trading only — no real funds, deposits, or wallet signatures are
